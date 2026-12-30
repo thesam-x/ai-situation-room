@@ -3,10 +3,12 @@
 #
 #   1. python3 tools/refresh-markets.py        -> rewrites data/markets.js (daily snapshot incl. 7D/1M/3M/6M/1Y changes)
 #                                                 api/_markets.json (gated copy for /api/markets) and api/_tickers.json (for /api/quotes)
-#   2. python3 tools/build-manifest.py         -> SHA1/size/base64 manifest of the deployable files incl. api/ (no tools/, shots/)
-#   3. Vercel REST API (same calls the deploy uses now): upload each file (POST /v2/files),
+#   2. python3 tools/stamp-updated-at.py       -> rewrites data/site-meta.js (header stamp: "vX.Y · Updated <ET time>")
+#   2b. node tools/check-estimates.js --strict  -> refuses to build/deploy while an open estimate is past its window
+#   3. python3 tools/build-manifest.py         -> SHA1/size/base64 manifest of the deployable files incl. api/ (no tools/, shots/)
+#   4. Vercel REST API (same calls the deploy uses now): upload each file (POST /v2/files),
 #      then create a deployment with target=production (POST /v13/deployments) and wait for READY
-#   4. curl the public /api/markets-status and check its "asOf" equals the freshly generated one
+#   5. curl the public /api/markets-status and check its "asOf" equals the freshly generated one
 #
 # Usage:
 #   VERCEL_TOKEN=... tools/daily-markets-deploy.sh            # refresh + deploy to production + verify
@@ -20,7 +22,7 @@
 # Cron example (weekdays 5:30 PM New York time, after the US close):
 #   CRON_TZ=America/New_York
 #   30 17 * * 1-5  cd /path/to/site && VERCEL_TOKEN=... tools/daily-markets-deploy.sh >> /tmp/asr-daily.log 2>&1
-# Exit codes: 0 ok, 1 refresh/manifest failed, 2 deploy failed, 3 live verification failed.
+# Exit codes: 0 ok, 1 refresh/manifest failed, 2 deploy failed, 3 live verification failed, 4 stale 3-month estimates (tools/check-estimates.js).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-deploy}"
@@ -51,6 +53,13 @@ if [ "$MODE" = "--verify-only" ]; then verify; exit $?; fi
 log "Refreshing market data"
 python3 tools/refresh-markets.py || { log "refresh failed"; exit 1; }
 log "Local asOf: $(asof < data/markets.js)"
+python3 tools/stamp-updated-at.py || { log "stamp failed"; exit 1; }
+log "Header stamp: $(python3 -c 'import re,sys,pathlib; t=pathlib.Path("data/site-meta.js").read_text(); m=re.search(r"\"updatedAtLabel\":\s*\"([^\"]+)\"", t); print(m.group(1) if m else "")')"
+# Stale-estimate gate: fails when any open 3-month estimate is past its window (America/New_York date).
+# Fix the data (tools/refresh-labs.md, "Estimates") or, for a one-off, ASR_ALLOW_STALE_ESTIMATES=1 to deploy anyway (still prints the list).
+if ! node tools/check-estimates.js --strict; then
+  if [ "${ASR_ALLOW_STALE_ESTIMATES:-}" = 1 ]; then log "stale estimates found; deploying anyway (ASR_ALLOW_STALE_ESTIMATES=1)"; else log "stale estimates: not deploying"; exit 4; fi
+fi
 python3 tools/build-manifest.py --src . --out "$OUT" >/dev/null || { log "manifest failed"; exit 1; }
 log "Manifest: $OUT/manifest.json ($(python3 -c "import json;print(len(json.load(open('$OUT/manifest.json'))))" ) files)"
 [ "$MODE" = "--no-deploy" ] && { log "--no-deploy: stopping before upload"; exit 0; }

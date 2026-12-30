@@ -262,6 +262,10 @@
    "infra"
   ],
   [
+   "ANT",
+   "software"
+  ],
+  [
    "NOW",
    "software"
   ],
@@ -475,16 +479,6 @@
    "status": "Private · reported"
   },
   {
-   "name": "Anthropic",
-   "what": "Claude models",
-   "valuation_usd": 1404000000000.0,
-   "valuation_text": "Up to $1.404 trillion fully diluted, implied by the IPO price range ($70–78/share)",
-   "date": "2026-11-10",
-   "source": "TechCrunch",
-   "url": "https://techcrunch.com/2026/11/10/anthropic-sets-ipo-price-range-of-70-to-78-per-share-to-reach-an-implied-valuation-of-1-404-trillion/",
-   "status": "Private · IPO price range set, not yet trading"
-  },
-  {
    "name": "Databricks",
    "what": "Data and AI platform",
    "valuation_usd": 190000000000.0,
@@ -577,6 +571,7 @@
  ],
  "unicorn_notes": [
   "xAI (Grok) and Anysphere (Cursor) are no longer private unicorns: both are part of SpaceX, which trades as SPCX (Cursor acquisition completed Aug 14, 2026).",
-  "Cerebras listed on Nasdaq in May 2026 (CBRS) and is in the public list."
+  "Cerebras listed on Nasdaq in May 2026 (CBRS) and is in the public list.",
+  "Anthropic listed on Nasdaq on Nov 19, 2026 (ANT) and is in the public list."
  ]
 }

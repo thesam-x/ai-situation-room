@@ -99,6 +99,12 @@
   },
   {
    "lab": "google_deepmind",
+   "model": "Gemini 4 Hydrogen",
+   "epoch": "gemini-4-hydrogen",
+   "eci": "Gemini 4 Hydrogen"
+  },
+  {
+   "lab": "google_deepmind",
    "model": "Gemini 3.8 Flash",
    "epoch": "gemini-3.8-flash",
    "eci": "Gemini 3.8 Flash"
@@ -143,6 +149,11 @@
    "model": "Muse Spark 1.3",
    "epoch": "muse-spark-1.3",
    "eci": "Muse Spark 1.3"
+  },
+  {
+   "lab": "meta",
+   "model": "Muse Ember",
+   "epoch": "muse-ember-1.0"
   },
   {
    "lab": "meta",

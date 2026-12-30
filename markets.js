@@ -17,8 +17,16 @@ const st = {
   sort: ['cap','day','name','price',...PKEYS].includes(q.get('msort')) ? q.get('msort') : 'cap',
   dir: q.get('mdir') === 'asc' ? 1 : -1,
   per: PKEYS.includes(q.get('mper')) ? q.get('mper') : PKEYS[PKEYS.length - 1],
-  find: ''
+  find: '',
+  uni: q.get('muni') === '1',
+  collapsed: new Set()
 };
+// ---------- AISR dataset links (drawer, private unicorns) ----------
+const AID = window.AID || {labs: {}}, HQ = window.HQ || {};
+const TICKER_LAB = {GOOGL: 'google_deepmind', META: 'meta', BABA: 'alibaba_qwen', ANT: 'anthropic', SPCX: 'xai'};
+const ALIAS = {NVDA: 'NVIDIA|Nvidia', AMD: 'AMD', AVGO: 'Broadcom', TSM: 'TSMC', MU: 'Micron', MSFT: 'Microsoft', AMZN: 'Amazon|AWS', ORCL: 'Oracle', CRM: 'Salesforce', INTC: 'Intel', CSCO: 'Cisco', TSLA: 'Tesla', AAPL: 'Apple', GOOGL: 'Google|Alphabet', META: 'Meta', BABA: 'Alibaba|Qwen', ANT: 'Anthropic', SPCX: 'SpaceX|SpaceXSI|xAI', QCOM: 'Qualcomm', ARM: 'Arm Holdings', IBM: 'IBM', SAP: 'SAP', PLTR: 'Palantir', SNOW: 'Snowflake', ADBE: 'Adobe', DELL: 'Dell', CRWV: 'CoreWeave', '9984.T': 'SoftBank', '0700.HK': 'Tencent', BIDU: 'Baidu', ASML: 'ASML', SMCI: 'Supermicro'};
+const aliasRx = r => { const a = ALIAS[r.t] || ((r.name || '').split(/[\s,]+/)[0] || r.t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return a.length >= 3 ? new RegExp(`\\b(${a})\\b`) : null; };
+const privateLabs = () => (M.unicorns || []).map(u => { const id = Object.keys(AID.labs).find(k => { const n = AID.labs[k].name.toLowerCase(), un = u.name.toLowerCase(); return un.startsWith(n.split(' ')[0]) || n.startsWith(un.split(' ')[0]); }); return id ? {u, id} : null; }).filter(Boolean);
 const DASH = '<span class="mut">—</span>';
 const num = (v, d = 2) => v == null ? DASH : v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
 const pct = v0 => { if(v0 == null) return DASH; const v = Math.abs(v0) < 0.05 ? 0 : v0; return `<span class="dl ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v.toFixed(Math.abs(v) >= 100 ? 0 : 1)}%</span>`; };
@@ -38,7 +46,7 @@ const chipRow = (kind, keys, label) => `<div class="tgroup"><span class="tl" id=
   <div class="chips" role="group" aria-labelledby="mk-${kind}-l">${keys.map(k => `<button type="button" class="chip" data-m${kind}="${esc(k)}" title="${TIP}">${esc(kind === 'seg' ? SEG_SHORT[k] : k)} <span class="cnt">${M.rows.filter(r => kind === 'seg' ? r.seg === k : r.tier === k).length}</span></button>`).join('')}</div></div>`;
 
 function rowsHtml(list){
-  return list.map(r => `<tr${r.note ? ` title="${esc(r.note)}"` : ''}>
+  return list.map(r => `<tr class="mrow" data-mt="${esc(r.t)}" tabindex="0" aria-label="${esc((r.name || r.t) + ': open details')}"${r.note ? ` title="${esc(r.note)}"` : ''}>
     <td data-l="Ticker"><a class="tk" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.t)}</a></td>
     <td data-l="Company" class="nm"${r.name ? ` title="${esc(r.name + (r.note ? " - " + r.note : ""))}"` : ""}>${r.name ? esc(r.name) : DASH}${r.note ? ' <span class="d" aria-hidden="true">ⓘ</span>' : ''}</td>
     <td data-l="Segment"><span class="mseg s-${r.seg}">${esc(SEG_SHORT[r.seg])}</span></td>
@@ -55,7 +63,7 @@ function table(){
   const list = M.rows.filter(r => st.seg.has(r.seg) && (r.tier ? st.tier.has(r.tier) : st.tier.size === TIERS.length) && (!f || r.t.toLowerCase().includes(f) || (r.name || '').toLowerCase().includes(f))).sort(sortFn());
   const groups = st.group === 'tier' ? [...TIERS, null].map(t => [t ? `Market cap ${t}` : 'Market cap unknown', list.filter(r => r.tier === t)])
                                      : SEGS.map(s => [M.segments[s], list.filter(r => r.seg === s)]);
-  const body = groups.filter(([, l]) => l.length).map(([h, l]) => `<tbody><tr class="grp"><th colspan="${7 + PER.length}">${esc(h)} <span class="d">· ${l.length}</span></th></tr>${rowsHtml(l)}</tbody>`).join('');
+  const body = groups.filter(([, l]) => l.length).map(([h, l]) => { const shut = st.collapsed.has(h); return `<tbody><tr class="grp"><th colspan="${7 + PER.length}"><button type="button" class="grpbtn" data-mgrp="${esc(h)}" aria-expanded="${!shut}"><span class="chev" aria-hidden="true">${shut ? '▸' : '▾'}</span>${esc(h)} <span class="d">· ${l.length}</span></button></th></tr>${shut ? '' : rowsHtml(l)}</tbody>`; }).join('');
   return {n: list.length, html: list.length ? `<table class="mkt per-${st.per}"><thead><tr><th>Ticker</th>${sh('name','Company')}<th>Segment</th><th class="r">Price</th>${sh('day','Day','r')}${sh('cap','Market cap','r')}${PER.map(p => sh(p.key, p.label, `r pc p-${p.key}${p.key === st.per ? ' psel' : ''}`, `${p.label} = change vs the close nearest ${p.days} days ago`)).join('')}<th>Link</th></tr></thead>${body}</table>`
     : `<div class="note" style="padding:10px">No companies match these filters. <button type="button" class="qbtn" data-mreset>Show all</button></div>`};
 }
@@ -67,6 +75,49 @@ const unicorns = () => `<table class="mkt uni"><thead><tr><th>Company</th><th>Wh
     <td data-l="Status"><span class="priv">PRIVATE · NOT TRADABLE</span><div class="d">${esc(u.status)}</div></td>
     <td data-l="Source"><a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.source)} ↗</a></td></tr>`).join('')}</tbody></table>`;
 
+const perLabel = () => (PER.find(p => p.key === st.per) || {label: st.per}).label;
+function movers(){
+  const k = st.per, rows = M.rows.filter(r => r[k] != null);
+  if(!rows.length) return `<div class="movers"><div class="note">No ${esc(perLabel())} changes in this snapshot.</div></div>`;
+  const up = rows.reduce((a, b) => b[k] > a[k] ? b : a), dn = rows.reduce((a, b) => b[k] < a[k] ? b : a);
+  const segs = SEGS.map(sg => { const l = rows.filter(r => r.seg === sg); return {sg, n: l.length, avg: l.length ? l.reduce((a, r) => a + r[k], 0) / l.length : null}; }).filter(x => x.n >= 3).sort((a, b) => b.avg - a.avg);
+  const card = (lbl, main, sub, t) => `<div class="mover"${t ? ` data-mt="${esc(t)}" role="button" tabindex="0" aria-label="${esc(lbl + ': ' + main.replace(/<[^>]+>/g, '') + ', open details')}"` : ''}><div class="dk">${lbl}</div><div class="dv">${main}</div><div class="d">${sub}</div></div>`;
+  return `<div class="movers" id="mk-movers" aria-label="Top movers">${card(`Top gainer · ${esc(perLabel())}`, `${esc(up.t)} ${pct(up[k])}`, esc(up.name || ''), up.t)}${card(`Top laggard · ${esc(perLabel())}`, `${esc(dn.t)} ${pct(dn[k])}`, esc(dn.name || ''), dn.t)}${segs.length ? card(`Leading segment · ${esc(perLabel())}`, `${esc(SEG_SHORT[segs[0].sg])} ${pct(segs[0].avg)}`, `average of ${segs[0].n} companies`, '') : ''}
+    <button type="button" class="sharebtn" data-share="movers" aria-label="Share image of the top movers">📷 Share</button></div>`;
+}
+function uniPanel(){
+  const pl = privateLabs();
+  return `<div class="unipanel"><div class="d">Private labs tracked in the AISR dataset. Valuations are the latest reported round figures from the dataset, not live prices.</div><table class="mkt uni"><thead><tr><th>Lab</th><th class="r">Latest valuation (dataset)</th><th>Date</th><th>Source</th></tr></thead><tbody>${pl.map(({u, id}) => {
+    const l = AID.labs[id], v = [].concat(l.economics.valuation || []).filter(x => x && x.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+    return `<tr class="mrow" data-mlab="${id}" tabindex="0" aria-label="${esc(l.name)}: open details"><td><span class="dlab" style="--c:${(HQ[id] || {}).color || 'var(--acc)'}">${esc(U.SHORT[id] || l.name)}</span> <span class="priv">PRIVATE</span></td><td class="r">${v ? esc(U.val(v.value)) + U.rep(v.qualifier) : `<b>${cap(u.valuation_usd)}</b> <span class="d">(markets list)</span>`}</td><td>${v ? U.fmtD(v.date) : esc(u.date)}</td><td>${v && v.source_url ? `<a href="${esc(v.source_url)}" target="_blank" rel="noopener">${esc(v.source_name || 'source')} ↗</a>` : `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.source)} ↗</a>`}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function openDrawer(opts){
+  closeDrawer();
+  const r = opts.t ? M.rows.find(x => x.t === opts.t) : null, lab = opts.lab || (r && TICKER_LAB[r.t]) || null, L = lab && AID.labs[lab];
+  const rx = r ? aliasRx(r) : null;
+  const items = (U.uniq || []).filter(it => (lab && it.lab === lab) || (rx && rx.test(it.text))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  const models = L ? L.models.filter(m => m.release_date && m.release_date.date).sort((a, b) => b.release_date.date.localeCompare(a.release_date.date)).slice(0, 5) : [];
+  const title = r ? `${r.name || r.t} (${r.t})` : (L ? L.name : '');
+  const d = document.createElement('div'); d.id = 'mkDrawer'; d.className = 'mkdrawer';
+  d.innerHTML = `<div class="mkd-scrim" data-mkclose></div><aside class="mkd-panel" role="dialog" aria-modal="true" aria-labelledby="mkdTitle" tabindex="-1">
+    <div class="mkd-h"><h3 id="mkdTitle">${esc(title)}</h3><button type="button" class="act-close" data-mkclose aria-label="Close">×</button></div>
+    ${r ? `<div class="mkd-stats"><div><span>Price</span><b>${price(r)}</b></div><div><span>Day</span><b>${pct(r.day)}</b></div><div><span>Market cap</span><b>${cap(r.cap)}</b></div>${PER.map(p => `<div><span>${p.label}</span><b>${pct(r[p.key])}</b></div>`).join('')}</div><div class="d">${esc(SEG_SHORT[r.seg])} · ${esc(M.pricesAsOfLabel || M.asOfLabel)} · <a href="${esc(r.url)}" target="_blank" rel="noopener">Quote ↗</a> · Not investment advice.</div>`
+      : `<div class="d"><span class="priv">PRIVATE · NOT TRADABLE</span> No stock metrics.</div>`}
+    ${L ? `<h4>Models in the AISR dataset</h4>${models.map(m => `<div class="it"><b>${esc(m.name)}</b> <span class="d">${esc(U.pretty(m.status))} · ${U.fmtD(m.release_date.date)}</span></div>`).join('') || '<div class="d">No dated models.</div>'}<a class="mkd-lab" href="#${lab.replace(/_/g, '-')}">Open the ${esc(U.SHORT[lab] || L.name)} lab card →</a>` : ''}
+    <h4>AISR items ${L ? `for ${esc(U.SHORT[lab])}` : 'mentioning this company'}</h4>
+    ${items.map(it => `<div class="it">${esc(it.text.length > 200 ? it.text.slice(0, 198) + '…' : it.text)}<div class="meta">${U.fmtD(it.date)}${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.src || 'source')} ↗</a>` : ''} ${U.badge(it.qualifier)}${!L || it.lab !== lab ? ` <span class="d">(${esc(U.SHORT[it.lab])} item)</span>` : ''}</div></div>`).join('') || '<div class="d">No dated items in the AISR dataset mention this company.</div>'}
+  </aside>`;
+  document.body.appendChild(d); drawerPrev = document.activeElement;
+  requestAnimationFrame(() => d.classList.add('open')); d.querySelector('.mkd-panel').focus();
+  d.querySelectorAll('[data-mkclose]').forEach(b => b.onclick = closeDrawer);
+  d.querySelector('.mkd-lab') && (d.querySelector('.mkd-lab').onclick = () => closeDrawer());
+}
+let drawerPrev = null;
+function closeDrawer(){ const d = document.getElementById('mkDrawer'); if(!d) return; d.remove(); if(drawerPrev && drawerPrev.focus) drawerPrev.focus(); drawerPrev = null; }
+document.addEventListener('keydown', e => { const d = document.getElementById('mkDrawer'); if(!d) return;
+  if(e.key === 'Escape'){ e.preventDefault(); closeDrawer(); return; }
+  if(e.key === 'Tab'){ const f = [...d.querySelectorAll('a[href],button')]; if(!f.length) return; const i = f.indexOf(document.activeElement);
+    if(e.shiftKey && i <= 0){ e.preventDefault(); f[f.length-1].focus(); } else if(!e.shiftKey && i === f.length - 1){ e.preventDefault(); f[0].focus(); } } });
 function summary(){
   const cell = (lbl, n) => `<div class="mstat"><b>${n}</b><span>${esc(lbl)}</span></div>`;
   return `<div class="mstats">${TIERS.map(t => cell(t, M.rows.filter(r => r.tier === t).length)).join('')}</div>`;
@@ -81,8 +132,11 @@ function syncChips(root){
 }
 function renderTable(){
   const root = el(), t = table();
-  root.querySelector('#mk-table').innerHTML = t.html;
-  root.querySelector('#mk-count').textContent = `${t.n} of ${M.rows.length} companies`;
+  root.querySelector('#mk-table').innerHTML = st.uni ? uniPanel() : t.html;
+  root.querySelector('#mk-count').textContent = st.uni ? `${privateLabs().length} private labs` : `${t.n} of ${M.rows.length} companies`;
+  const ub = root.querySelector('#mk-uni'); if(ub){ ub.classList.toggle('on', st.uni); ub.setAttribute('aria-pressed', st.uni); }
+  const mv = root.querySelector('#mk-movers-wrap'); if(mv) mv.innerHTML = movers();
+  root.querySelectorAll('[data-mgrp]').forEach(b => b.onclick = () => { const h = b.dataset.mgrp; st.collapsed.has(h) ? st.collapsed.delete(h) : st.collapsed.add(h); renderTable(); const again = root.querySelector(`[data-mgrp="${CSS.escape(h)}"]`); if(again) again.focus(); });
   root.querySelector('#mk-sort').value = st.sort;
   root.querySelectorAll('#mk-per button').forEach(b => { const on = b.dataset.per === st.per; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   root.querySelectorAll('[data-msort]').forEach(b => b.onclick = () => { const k = b.dataset.msort; if(st.sort === k) st.dir *= -1; else { st.sort = k; st.dir = -1; } if(PKEYS.includes(k)) st.per = k; renderTable(); });
@@ -95,6 +149,7 @@ function render(){
    <div class="sub">${M.rows.length} publicly traded AI-related companies (US and major foreign listings), grouped by market-cap tier, plus private AI unicorns. Each company sits in one primary segment.</div>
    <div class="caveat" role="note"><b>Not investment advice. Prices may be delayed.</b> <span id="mk-live" class="mklive" aria-live="polite">Snapshot · as of ${esc(asOf)}</span><br>Price and Day: live from Yahoo Finance via /api/quotes when available (cached ~60s), otherwise the daily snapshot. Snapshot source: ${esc(M.source)}; fetched ${esc(M.asOfLabel)}. Market caps are the source's latest reported values, converted to USD for non-US listings; 7D / 1M / 3M / 6M / 1Y = change from the daily close nearest 7, 30, 90, 180 and 365 days back to the latest price (dash if the history is shorter); click a column header to sort. A dash means the value could not be fetched.</div>
    ${summary()}
+   <div id="mk-movers-wrap"></div>
    <div class="toolbar">${chipRow('seg', SEGS, 'Segment')}</div>
    <div class="toolbar">${chipRow('tier', TIERS, 'Market cap')}</div>
    <div class="toolbar">
@@ -102,6 +157,7 @@ function render(){
      <div class="tgroup"><label class="tl" for="mk-sort">Sort</label><select id="mk-sort"><option value="cap">Market cap</option><option value="day">Day change</option>${PER.map(p => `<option value="${p.key}">${p.label} change</option>`).join('')}<option value="name">Name A–Z</option></select></div>
      <div class="tgroup"><label class="tl" for="mk-find">Find</label><input id="mk-find" type="search" placeholder="Ticker or name" autocomplete="off"></div>
      <div class="tgroup mk-perg"><span class="tl" id="mk-per-l">Period</span><div class="seg2" id="mk-per" role="group" aria-labelledby="mk-per-l">${PER.map(p => `<button type="button" data-per="${p.key}" title="Show the ${p.label} change column">${p.label}</button>`).join('')}</div></div>
+     <button type="button" class="chip" id="mk-uni" aria-pressed="false" title="Private labs from the AISR dataset">Private unicorns <span class="cnt">${privateLabs().length}</span></button>
      <span class="d" id="mk-count" aria-live="polite"></span>
    </div>
    <div class="tblwrap mk-wrap" id="mk-table"></div>
@@ -127,6 +183,10 @@ function render(){
     root.querySelectorAll(`[data-mqall="${k}"]`).forEach(b => b.onclick = () => { st[k] = new Set(all); renderTable(); });
     root.querySelectorAll(`[data-mqnone="${k}"]`).forEach(b => b.onclick = () => { st[k] = new Set(); renderTable(); });
   });
+  root.querySelector('#mk-uni').onclick = () => { st.uni = !st.uni; renderTable(); };
+  const rowOpen = e => { if(e.target.closest('a,button:not(.mover)')) return; const tr = e.target.closest('[data-mt],[data-mlab]'); if(!tr) return; openDrawer({t: tr.dataset.mt, lab: tr.dataset.mlab}); };
+  root.addEventListener('click', rowOpen);
+  root.addEventListener('keydown', e => { if((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-mt],[data-mlab]')){ e.preventDefault(); openDrawer({t: e.target.dataset.mt, lab: e.target.dataset.mlab}); } });
   root.querySelector('#mk-table').addEventListener('click', e => { if(e.target.closest('[data-mreset]')){ st.seg = new Set(SEGS); st.tier = new Set(TIERS); st.find = ''; root.querySelector('#mk-find').value = ''; renderTable(); } });
   renderTable();
 }
@@ -160,7 +220,7 @@ function startLive(){
   liveTimer = setInterval(() => { if(marketOpen()) live(); }, 60000);   // poll only during US market hours
   document.addEventListener('visibilitychange', () => { if(!document.hidden && marketOpen()) live(); });
 }
-window.MK = {render, state: st, live, marketOpen};
+window.MK = {render, state: st, live, marketOpen, openDrawer, movers: () => { const k = st.per, rows = M.rows.filter(r => r[k] != null); if(!rows.length) return null; const up = rows.reduce((a, b) => b[k] > a[k] ? b : a), dn = rows.reduce((a, b) => b[k] < a[k] ? b : a); const segs = SEGS.map(sg => { const l = rows.filter(r => r.seg === sg); return {sg, name: SEG_SHORT[sg], n: l.length, avg: l.length ? l.reduce((a, r) => a + r[k], 0) / l.length : null}; }).filter(x => x.n >= 3).sort((a, b) => b.avg - a.avg); return {per: perLabel(), up, dn, seg: segs[0], asOf: M.pricesAsOfLabel || M.asOfLabel}; }};
 render();
 startLive();
 }

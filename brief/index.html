@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme-key="aisr-theme">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+(function(){try{var r=document.documentElement,k=r.getAttribute('data-theme-key')||'theme';var q=new URLSearchParams(location.search);var t=q.get('theme');t=(t==='light'||t==='dark')?t:localStorage.getItem(k);if(t!=='light'&&t!=='dark'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}var A=['sky','ocean','violet','rose','berry','sunrise','gold','forest','graphite'];var a=q.get('color');a=A.indexOf(a)>=0?a:localStorage.getItem('aisr-color');r.setAttribute('data-theme',t);if(A.indexOf(a)>=0)r.setAttribute('data-color',a);r.style.colorScheme=t;r.style.backgroundColor=t==='light'?'#f3f5f9':'#07070c';}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
+</script>
+<title>AI Situation Room — X post draft</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="briefpage">
+<main class="briefwrap">
+  <a class="rn-link" href="/">← AI Situation Room</a>
+  <h1>X post draft</h1>
+  <div class="sub" id="bsub"></div>
+  <div class="caveat">Generated in your browser from the latest dataset. It is a draft only: nothing is posted. Copy it and post it yourself if you want to.</div>
+  <section class="briefbox">
+    <textarea id="bdraft" rows="12" aria-label="X post draft" spellcheck="true"></textarea>
+    <div class="briefbar"><button type="button" class="tbtn" id="bcopy">Copy draft</button><span class="d" id="bcount" aria-live="polite"></span><span class="d" id="bmsg" aria-live="polite"></span></div>
+  </section>
+  <section class="briefsrc"><h2 class="h3">Where each line comes from</h2><div id="bsrc"></div></section>
+</main>
+<script src="/data/site-meta.js"></script>
+<script src="/data/ai-data.js"></script>
+<script src="/hq.js"></script>
+<script src="/util.js"></script>
+<script src="/theme.js"></script>
+<script src="/brief.js"></script>
+</body>
+</html>

@@ -1,14 +1,18 @@
 // Agent-Driven Delivery tab. Editorial text comes from data/delivery-brief.js; every date, price,
 // score and source link is read from the dataset (data/ai-data.js) so nothing is typed twice.
 (function(){
-const U = window.U, D = window.AID, B = window.DELIVERY_BRIEF, HQ = window.HQ, esc = U.esc;
-if(!B) return;
+const U = window.U, D = window.AID, HQ = window.HQ, esc = U.esc;
+// Issue history: window.DELIVERY_BRIEFS (oldest first) when a past-issues file exists, otherwise the single current brief.
+const ISSUES = (Array.isArray(window.DELIVERY_BRIEFS) && window.DELIVERY_BRIEFS.length ? window.DELIVERY_BRIEFS : [window.DELIVERY_BRIEF]).filter(Boolean)
+  .slice().sort((a, b) => String(a.week || '').localeCompare(String(b.week || '')));
+if(!ISSUES.length) return;
+let B = ISSUES[ISSUES.length - 1];
 const UNK = '<span class="unkb">UNKNOWN</span>';
 const findModel = (lab, name) => (D.labs[lab] && D.labs[lab].models.find(m => m.name.startsWith(name))) || null;
 const findNews = (lab, match) => (D.labs[lab] && D.labs[lab].recent_news.find(n => n.headline.includes(match))) || null;
 const link = (url, name) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name || 'source')} ↗</a>` : UNK;
 const labTag = lab => `<span class="dlab" style="--c:${HQ[lab].color}">${esc(U.SHORT[lab])}</span>`;
-const unknowns = [];
+let unknowns = [];
 const markUnknown = what => { unknowns.push(what); return UNK; };
 
 function relInfo(row){
@@ -74,14 +78,16 @@ function twi(){
 function outlook(){
   const all = Object.values(D.forecast.items_by_lab).flat();
   return `<div class="fcbox"><div class="lbl">3-MONTH OUTLOOK · ${esc(D.forecast.horizon)} · ESTIMATE, NOT A FACT</div></div>` + B.outlook.map(o => {
-    const f = all.find(x => x.lab === o.lab && x.title === o.title);
-    if(!f) return '';
+    const f = all.find(x => x.lab === o.lab && (x.title === o.title || (x.previous_titles || []).includes(o.title)));
+    if(!f){ const r = (D.forecast.resolved || []).find(x => x.lab === o.lab && x.title === o.title); return r ? `<div class="fcbox resolved"><div class="lbl rsl">RESOLVED · ${esc(U.fmtD(r.resolved_date))}</div>${labTag(o.lab)} <b>${esc(r.title)}</b><div class="d">${esc(r.resolution)}</div></div>` : ''; }
     return `<div class="fcbox"><div class="lbl">ESTIMATE · confidence: ${esc(f.confidence)}</div>${labTag(o.lab)} <b>${esc(f.title)}</b><div class="d">${esc(f.estimate)}</div><div class="dimp"><b>Delivery implication (estimate):</b> ${esc(o.implication)}</div></div>`;
   }).join('');
 }
 
+function render(idx){
+B = ISSUES[idx]; unknowns = [];
 (B.extraUnknowns || []).forEach(u => unknowns.push(u));
-const hs = B.headlineSources.map(s => { const m = findModel(s.lab, s.model), r = m && m.release_date; return r ? `${esc(m.name)}: ${U.fmtD(r.date)} · ${link(r.source_url, r.source_name)}` : ''; }).filter(Boolean).join(' &nbsp;|&nbsp; ');
+const hs = B.headlineSources.map(s => { if(s.kind === 'news'){ const n = findNews(s.lab, s.match); return n ? `${esc(s.label || n.headline)}: ${U.fmtD(n.date)} · ${link(n.source_url, n.source_name)}${U.rep(n.qualifier)}` : ''; } const m = findModel(s.lab, s.model), r = m && m.release_date; return r ? `${esc(m.name)}: ${U.fmtD(r.date)} · ${link(r.source_url, r.source_name)}` : ''; }).filter(Boolean).join(' &nbsp;|&nbsp; ');
 const toc = [['headline','Headline'],['models','Model updates'],['capability','Agent capability watch'],['lifecycle','Lifecycle impact'],['governance','SDLC & governance'],['cost','Cost & economics'],['twi','Try / Watch / Ignore'],['outlook','3-month outlook']];
 const body =
   sec('models', 2, 'Model updates that affect delivery', modelTable(), 'Release dates and links come from the dataset. Benchmarks quoted are company-reported.') +
@@ -91,10 +97,31 @@ const body =
   sec('cost', 6, 'Cost &amp; economics', cost(), 'List prices only, from the dataset. Unknowns stay unknown.') +
   sec('twi', 7, 'Try / Watch / Ignore', twi()) +
   sec('outlook', 8, '3-month outlook', outlook());
-document.getElementById('v-delivery').innerHTML = `<div class="dhead"><div><h2>Agent-Driven Delivery · weekly brief</h2><div class="sub">${esc(B.weekLabel)} · data as of ${esc(B.asOf)} · for teams delivering software with AI agents</div></div>
+const issueOpts = ISSUES.map((b, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>Issue #${i + 1} · ${esc(b.weekLabel || U.fmtD(b.week))}</option>`).join('');
+document.getElementById('v-delivery').innerHTML = `<div class="dhead"><div><h2>Agent-Driven Delivery · weekly brief</h2>
+  <div class="dissue"><label class="tl" for="ddIssue">Issue</label><select id="ddIssue"${ISSUES.length < 2 ? ' aria-describedby="ddOnly"' : ''}>${issueOpts}</select>${ISSUES.length < 2 ? '<span class="d" id="ddOnly">Only one issue published so far.</span>' : ''}
+  <button type="button" class="tbtn sm" id="ddCopy">Copy Slack/Markdown brief</button><span class="d" id="ddCopied" aria-live="polite"></span></div>
+  <div class="sub">Editorial notes written for the ${esc((B.weekLabel || '').replace(/^Week/, 'week'))} · dates, prices, scores and links pulled live from the dataset as of ${esc(U.fmtD(D.meta.as_of))} · for teams delivering software with AI agents</div></div>
   <nav class="dtoc">${toc.map(([id,t]) => `<a href="#dd-${id}" data-dd="${id}">${t}</a>`).join('')}</nav></div>
   <section class="dsec dheadline" id="dd-headline"><h3><span class="dn">1</span>Headline</h3><p class="hl">${esc(B.headline)}</p><div class="d">${hs}</div></section>${body}
   <details class="dsec"><summary>Items marked unknown in this brief (${unknowns.length})</summary><ul class="dlist">${unknowns.map(u => `<li>${esc(u)}</li>`).join('')}</ul></details>`;
+const sel = document.getElementById('ddIssue'); if(sel) sel.onchange = e => render(+e.target.value);
+document.getElementById('ddCopy').onclick = async () => { const md = markdown(), m = document.getElementById('ddCopied');
+  try { await navigator.clipboard.writeText(md); m.textContent = 'Copied'; } catch(e){ window.prompt('Copy this brief:', md); }
+  setTimeout(() => { m.textContent = ''; }, 2500); };
 document.querySelectorAll('[data-dd]').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.getElementById('dd-' + a.dataset.dd); if(t) window.scrollTo({top: t.getBoundingClientRect().top + window.scrollY - (document.getElementById('top').offsetHeight + 8), behavior: 'smooth'}); });
 window.DELIVERY_UNKNOWNS = unknowns;
+}
+// Slack-friendly Markdown of the current issue: same facts as the page (dates and links from the dataset)
+function markdown(){
+  const site = 'https://ai-situation-room.vercel.app/#delivery';
+  const lines = [`*Agent-Driven Delivery · Issue #${ISSUES.indexOf(B) + 1} · ${B.weekLabel}*`, `Dataset as of ${U.fmtD(D.meta.as_of)}`, '', `> ${B.headline}`, '', '*Model updates*'];
+  B.modelUpdates.forEach(r => { const i = relInfo(r), m = findModel(r.lab, r.model);
+    lines.push(`• *${m ? m.name : r.model}* (${U.SHORT[r.lab]}${i ? ', ' + U.fmtD(i.date) : ''}${i && i.q ? ', reported' : ''}): ${r.effect}${i && i.url ? ` <${i.url}>` : ''}`); });
+  lines.push('', '*Try:* ' + B.tryList.join('; '), '*Watch:* ' + B.watchList.join('; '), '*Ignore (for now):* ' + B.ignoreList.join('; '), '', `Full brief: ${site}`);
+  return lines.join('\n');
+}
+window.DELIVERY_MD = () => markdown();
+window.DELIVERY_ISSUES = ISSUES;
+render(ISSUES.length - 1);
 })();
